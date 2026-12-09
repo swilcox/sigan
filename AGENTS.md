@@ -63,6 +63,7 @@ delta_format = "decimal"
 table_style = "utf8-condensed"
 table_inner_borders = "solid"
 locale = "en_US"
+id_length = 4
 
 [[auto_tag_rules]]
 pattern = "^PROJ-\\d+"
@@ -79,6 +80,9 @@ tags = ["work", "billable"]
 - `start` stops any active entry before creating the new one.
 - Manual tags and auto tags are merged and deduplicated.
 - Partial IDs are supported for `edit` and `delete`.
+- `id_length` (default 4, range 1–32) sets how many ID characters ANSI tables show.
+- `add` creates an entry with explicit start/end times and never stops the active entry.
+- `edit <id>` with any field option (`-p`, `-m`, `-s`, `-e`, `-d`, tag options) edits non-interactively; with none it opens the editor.
 - ANSI output uses `comfy-table` with Unicode borders, colors, dynamic wrapping, and terminal-width detection.
 - ANSI table style is configurable; the default is condensed UTF-8 with solid inner borders.
 - `locale = "ko_KR"` translates the same output labels covered by the Python version's Korean gettext file.

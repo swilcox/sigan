@@ -9,7 +9,8 @@ It is a new project inspired by `sigye`, with a new name and config system, whil
 Usable and under active development. `sigan` supports the core daily time-tracking workflow:
 
 - Start/stop/status/list/delete/export
-- Edit entries in `$EDITOR`
+- Edit entries in `$EDITOR`, or non-interactively with field options
+- Add complete past entries with explicit start/end times
 - TOML/YAML/JSON storage
 - JSON/YAML/CSV/Markdown/plain text output
 - ANSI Unicode table output with colors and wrapping
@@ -86,6 +87,7 @@ delta_format = "decimal"
 table_style = "utf8-condensed"
 table_inner_borders = "solid"
 locale = "en_US"
+id_length = 4
 
 [[auto_tag_rules]]
 pattern = "^PROJ-\\d+"
@@ -130,13 +132,70 @@ The Korean locale translates output labels for the ANSI and plain status message
 
 ```sh
 sigan start <project> [comment] [--tag TAG] [--start-time HH:MM]
+sigan add <project> [comment] --start-time TIME [--end-time TIME] [--date YYYY-MM-DD] [--tag TAG]
 sigan stop [comment] [--stop-time HH:MM]
 sigan status
 sigan list [today|yesterday|week|month|all]
 sigan delete <id-prefix>
-sigan edit <id-prefix>
+sigan edit <id-prefix> [field options]
 sigan export <filename>
 ```
+
+### Times
+
+`add` and `edit` accept `HH:MM`, `HH:MM:SS`, optional `am`/`pm`, and an
+optional leading date: `9:00`, `2:30pm`, `2026-06-01 09:00`,
+`2026-06-01T09:00:00`, or a full RFC 3339 timestamp. A bare end time uses the
+start date, so give a date for entries that cross midnight.
+
+### Adding entries
+
+`add` records an entry with explicit times and does not stop the active entry:
+
+```sh
+sigan add PROJ-12 "code review" -s 9:00 -e 10:30
+sigan add PROJ-12 "yesterday" -d 2026-06-01 -s 13:00 -e 2:15pm --tag billable
+```
+
+Bare start times use `--date`, or today. Omitting `--end-time` creates an
+active entry, which is refused if another entry is already active. Auto-tag
+rules apply as they do for `start`.
+
+### Editing entries
+
+With no options, `edit` opens the entry in the configured editor. Any field
+option makes it non-interactive:
+
+```sh
+sigan edit 3fa9c -p PROJ-14 -m "new comment"
+sigan edit 3fa9c -s 8:45 -e 11:00
+sigan edit 3fa9c -d 2026-06-03          # move to another day, keeping times
+sigan edit 3fa9c --add-tag billable --remove-tag draft
+sigan edit 3fa9c --tag a --tag b        # replace all tags
+sigan edit 3fa9c --clear-end-time       # make the entry active again
+```
+
+| Option | Effect |
+| --- | --- |
+| `-p`, `--project` | Set the project; auto-tag rules for the new project are added |
+| `-m`, `--comment` | Set the comment (`""` clears it) |
+| `-s`, `--start-time` | Set the start; a bare time keeps the entry's date |
+| `-e`, `--end-time` | Set the end; a bare time uses the start date |
+| `--clear-end-time` | Remove the end time |
+| `-d`, `--date` | Move the entry to a date, keeping its duration; also the date for a bare `--start-time` |
+| `--tag` | Replace all tags (repeatable) |
+| `--add-tag`, `--remove-tag` | Add or remove one tag (repeatable) |
+| `--clear-tags` | Remove all tags |
+
+Edits that would put the end before the start, or leave two active entries, are
+refused without changing the file.
+
+### Entry IDs
+
+`list` shows the first 4 characters of each ID by default. If prefixes start to
+collide, show more with `id_length` in the config (1–32) or the
+`--id-length N` global option. When a prefix given to `edit` or `delete` matches
+more than one entry, the error lists the matching IDs.
 
 `list` has the alias `ls`, and `delete` has the aliases `rm` and `del`. These are shown in `sigan --help`.
 

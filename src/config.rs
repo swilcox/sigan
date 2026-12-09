@@ -22,6 +22,8 @@ pub struct Config {
     pub table_inner_borders: String,
     #[serde(default = "default_locale")]
     pub locale: String,
+    #[serde(default = "default_id_length")]
+    pub id_length: usize,
     #[serde(default)]
     pub auto_tag_rules: Vec<AutoTagRule>,
 }
@@ -64,7 +66,23 @@ impl Config {
         }
         Ok(tags)
     }
+
+    /// The number of ID characters shown in table output.
+    pub fn validated_id_length(&self) -> Result<usize> {
+        if (MIN_ID_LENGTH..=MAX_ID_LENGTH).contains(&self.id_length) {
+            Ok(self.id_length)
+        } else {
+            Err(anyhow!(
+                "id_length must be between {MIN_ID_LENGTH} and {MAX_ID_LENGTH}, got {}",
+                self.id_length
+            ))
+        }
+    }
 }
+
+const MIN_ID_LENGTH: usize = 1;
+/// Entry IDs are UUID v4 hex strings, 32 characters long.
+const MAX_ID_LENGTH: usize = 32;
 
 impl Default for Config {
     fn default() -> Self {
@@ -77,6 +95,7 @@ impl Default for Config {
             table_style: default_table_style(),
             table_inner_borders: default_table_inner_borders(),
             locale: default_locale(),
+            id_length: default_id_length(),
             auto_tag_rules: Vec::new(),
         }
     }
@@ -108,6 +127,10 @@ fn default_table_inner_borders() -> String {
 
 fn default_locale() -> String {
     "en_US".to_string()
+}
+
+fn default_id_length() -> usize {
+    4
 }
 
 fn default_match_type() -> String {
@@ -156,6 +179,7 @@ delta_format = "human"
 table_style = "ascii"
 table_inner_borders = "dotted"
 locale = "ko_KR"
+id_length = 6
 "#,
         )
         .unwrap();
@@ -166,6 +190,7 @@ locale = "ko_KR"
         assert_eq!(config.table_style, "ascii");
         assert_eq!(config.table_inner_borders, "dotted");
         assert_eq!(config.locale, "ko_KR");
+        assert_eq!(config.validated_id_length().unwrap(), 6);
         assert_eq!(
             config.data_filename,
             std::path::PathBuf::from("/tmp/custom-time.toml")
@@ -188,6 +213,15 @@ delta_format = "human"
         assert_eq!(config.table_style, "utf8-condensed");
         assert_eq!(config.table_inner_borders, "solid");
         assert_eq!(config.locale, "en_US");
+        assert_eq!(config.id_length, 4);
+    }
+
+    #[test]
+    fn id_length_out_of_range_is_rejected() {
+        let config: Config = toml::from_str("id_length = 0").unwrap();
+        assert!(config.validated_id_length().is_err());
+        let config: Config = toml::from_str("id_length = 33").unwrap();
+        assert!(config.validated_id_length().is_err());
     }
 }
 

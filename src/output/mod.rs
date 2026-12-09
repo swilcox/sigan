@@ -62,6 +62,8 @@ pub struct OutputOptions {
     pub table_style: TableStyle,
     pub table_inner_borders: TableInnerBorders,
     pub locale: Locale,
+    /// Number of ID characters shown in table output.
+    pub id_length: usize,
 }
 
 impl DeltaFormat {
@@ -283,7 +285,7 @@ fn print_ansi_single(options: OutputOptions, entry: Option<&TimeEntry>) {
         return;
     };
 
-    let split = entry.id.len().min(4);
+    let split = entry.id.len().min(options.id_length);
     println!(
         "{}",
         render_tabled_two_column(
@@ -296,9 +298,10 @@ fn print_ansi_single(options: OutputOptions, entry: Option<&TimeEntry>) {
             vec![
                 [
                     translate(options.locale, "ID").to_string(),
-                    colorize(
-                        &format!("{}{}", &entry.id[..split], &entry.id[split..]),
-                        AnsiColor::Magenta,
+                    format!(
+                        "{}{}",
+                        colorize(&entry.id[..split], AnsiColor::Magenta),
+                        colorize(&entry.id[split..], AnsiColor::DarkGrey),
                     ),
                 ],
                 [
@@ -411,7 +414,7 @@ fn render_tabled_ansi_many_with_width(
         let duration = entry_duration(entry);
         subtotal += duration;
         total += duration;
-        let split = entry.id.len().min(4);
+        let split = entry.id.len().min(options.id_length);
         builder.push_record([
             colorize(&entry.id[..split], AnsiColor::DarkGrey),
             colorize(
@@ -493,7 +496,8 @@ fn list_column_widths(
     const LIST_COLUMNS: usize = 7;
     const CELL_PADDING: usize = LIST_COLUMNS * 2;
     const VERTICAL_BORDERS: usize = LIST_COLUMNS + 1;
-    const FIXED_CONTENT_WIDTH: usize = 4 + 10 + 8 + 9;
+    // start + end + delta; the id column width depends on `id_length`.
+    const FIXED_CONTENT_WIDTH: usize = 10 + 8 + 9;
     const PROJECT_MAX: usize = 30;
     const TAGS_MAX: usize = 32;
     const COMMENTS_MIN: usize = 4;
@@ -517,8 +521,11 @@ fn list_column_widths(
         .max(tags_min)
         .clamp(tags_min, TAGS_MAX);
 
-    let available =
-        table_width.saturating_sub(CELL_PADDING + VERTICAL_BORDERS + FIXED_CONTENT_WIDTH);
+    let id_width = options
+        .id_length
+        .max(translate(options.locale, "id").chars().count());
+    let available = table_width
+        .saturating_sub(CELL_PADDING + VERTICAL_BORDERS + FIXED_CONTENT_WIDTH + id_width);
     let mut overflow = (project + tags + COMMENTS_MIN).saturating_sub(available);
 
     let tags_shrink = overflow.min(tags.saturating_sub(tags_min));
@@ -955,6 +962,7 @@ mod tests {
             table_style: TableStyle::Utf8Condensed,
             table_inner_borders: TableInnerBorders::Solid,
             locale: Locale::English,
+            id_length: 4,
         };
         let rendered = render_tabled_ansi_many(options, &[finished_entry()]);
         let visible = strip_ansi(&rendered);
@@ -978,6 +986,7 @@ mod tests {
             table_style: TableStyle::Utf8,
             table_inner_borders: TableInnerBorders::Solid,
             locale: Locale::English,
+            id_length: 4,
         };
         let rendered = render_tabled_ansi_many(options, &[finished_entry()]);
 
@@ -1001,6 +1010,7 @@ mod tests {
             table_style: TableStyle::Utf8Condensed,
             table_inner_borders: TableInnerBorders::Solid,
             locale: Locale::English,
+            id_length: 4,
         };
 
         let rendered = render_tabled_two_column(
@@ -1028,6 +1038,7 @@ mod tests {
             table_style: TableStyle::Utf8Condensed,
             table_inner_borders: TableInnerBorders::Solid,
             locale: Locale::English,
+            id_length: 4,
         };
         let mut entry = finished_entry();
         entry.comment = "this is a deliberately long comment that should wrap instead of pushing the table past the configured terminal width".to_string();
@@ -1049,6 +1060,7 @@ mod tests {
             table_style: TableStyle::Utf8Condensed,
             table_inner_borders: TableInnerBorders::Solid,
             locale: Locale::English,
+            id_length: 4,
         };
         let mut entry = finished_entry();
         entry.comment = "narrow terminals should still get bounded list output".to_string();
@@ -1069,6 +1081,7 @@ mod tests {
             table_style: TableStyle::Utf8Condensed,
             table_inner_borders: TableInnerBorders::Solid,
             locale: Locale::English,
+            id_length: 4,
         };
         let mut entry = finished_entry();
         entry.project = "edge:research".to_string();
@@ -1094,6 +1107,7 @@ mod tests {
             table_style: TableStyle::Utf8Condensed,
             table_inner_borders: TableInnerBorders::Solid,
             locale: Locale::English,
+            id_length: 4,
         };
         let mut entry = finished_entry();
         entry.project = "edge:research".to_string();
@@ -1108,6 +1122,29 @@ mod tests {
             "{rendered}"
         );
         assert!(visible.contains("billable, research"), "{rendered}");
+    }
+
+    #[test]
+    fn list_shows_configured_id_length() {
+        let mut options = OutputOptions {
+            delta_format: DeltaFormat::DecimalHours,
+            table_style: TableStyle::Utf8Condensed,
+            table_inner_borders: TableInnerBorders::Solid,
+            locale: Locale::English,
+            id_length: 4,
+        };
+        let default = strip_ansi(&render_tabled_ansi_many(options, &[finished_entry()]));
+        assert!(default.contains("│ abcd │"), "{default}");
+
+        options.id_length = 6;
+        let rendered = render_tabled_ansi_many_with_width(options, &[finished_entry()], 80);
+        let visible = strip_ansi(&rendered);
+        assert!(visible.contains("│ abcdef │"), "{visible}");
+        assert!(!visible.contains("abcdef1"), "{visible}");
+        assert!(
+            visible.lines().all(|line| line.chars().count() <= 80),
+            "{visible}"
+        );
     }
 
     fn finished_entry() -> TimeEntry {
